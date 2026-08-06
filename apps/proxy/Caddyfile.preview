@@ -1,0 +1,33 @@
+# Caddyfile for Autonoma preview environments.
+#
+# Differs from Caddyfile.ce in two ways:
+#   1. Upstreams are read from the environment instead of being hardcoded to
+#      docker-compose service names. Preview namespaces resolve each app to a
+#      different in-cluster hostname, injected as a connection at deploy time.
+#   2. TLS is terminated by the preview ingress, so Caddy listens on plain :80
+#      and auto_https is off.
+
+{
+	auto_https off
+	servers {
+		max_header_size 25MB
+		client_ip_headers X-Forwarded-For X-Real-IP
+		trusted_proxies static {$TRUSTED_PROXIES:0.0.0.0/0}
+	}
+}
+
+:80 {
+	request_body {
+		max_size {$FILE_SIZE_LIMIT:5242880}
+	}
+
+	reverse_proxy /live/* {$LIVE_UPSTREAM}
+
+	reverse_proxy /api/* {$API_UPSTREAM}
+
+	reverse_proxy /auth/* {$API_UPSTREAM}
+
+	reverse_proxy /static/* {$API_UPSTREAM}
+
+	reverse_proxy /* {$WEB_UPSTREAM}
+}
