@@ -1,9 +1,13 @@
 # Caddyfile for Autonoma preview environments.
 #
-# Differs from Caddyfile.ce in two ways:
+# Differs from Caddyfile.ce in three ways:
 #   1. Upstreams are read from the environment instead of being hardcoded to
-#      docker-compose service names. Preview namespaces resolve each app to a
-#      different in-cluster hostname, injected as a connection at deploy time.
+#      docker-compose service names. Each is the app's own preview URL, injected
+#      as a connection at deploy time — a preview exposes its apps through the
+#      shared ingress, which routes on the Host header and listens on 443 only,
+#      so every upstream is https and every request must carry the upstream's
+#      own host. Forwarding the client's Host instead would route the request
+#      straight back to this proxy.
 #   2. TLS is terminated by the preview ingress, so Caddy listens on plain :80
 #      and auto_https is off.
 #   3. It answers its own readiness probe on /_preview_health, and routes with
@@ -32,22 +36,32 @@
 	}
 
 	handle /live/* {
-		reverse_proxy {$LIVE_UPSTREAM}
+		reverse_proxy {$LIVE_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
 	}
 
 	handle /api/* {
-		reverse_proxy {$API_UPSTREAM}
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
 	}
 
 	handle /auth/* {
-		reverse_proxy {$API_UPSTREAM}
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
 	}
 
 	handle /static/* {
-		reverse_proxy {$API_UPSTREAM}
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
 	}
 
 	handle {
-		reverse_proxy {$WEB_UPSTREAM}
+		reverse_proxy {$WEB_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
 	}
 }
