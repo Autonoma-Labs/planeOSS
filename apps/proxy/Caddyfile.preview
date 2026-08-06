@@ -6,6 +6,8 @@
 #      different in-cluster hostname, injected as a connection at deploy time.
 #   2. TLS is terminated by the preview ingress, so Caddy listens on plain :80
 #      and auto_https is off.
+#   3. It answers its own readiness probe on /_preview_health, and routes with
+#      `handle` blocks so that path is matched before the catch-all.
 
 {
 	auto_https off
@@ -21,13 +23,31 @@
 		max_size {$FILE_SIZE_LIMIT:5242880}
 	}
 
-	reverse_proxy /live/* {$LIVE_UPSTREAM}
+	# Answered by Caddy itself, never proxied. A probe that went upstream would
+	# fail for as long as web is still booting, and the platform restarts the
+	# container each time it does — so the proxy never converges even though it
+	# is up. Its readiness means "the ingress is routable", not "the apps are".
+	handle /_preview_health {
+		respond "ok" 200
+	}
 
-	reverse_proxy /api/* {$API_UPSTREAM}
+	handle /live/* {
+		reverse_proxy {$LIVE_UPSTREAM}
+	}
 
-	reverse_proxy /auth/* {$API_UPSTREAM}
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
 
-	reverse_proxy /static/* {$API_UPSTREAM}
+	handle /auth/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
 
-	reverse_proxy /* {$WEB_UPSTREAM}
+	handle /static/* {
+		reverse_proxy {$API_UPSTREAM}
+	}
+
+	handle {
+		reverse_proxy {$WEB_UPSTREAM}
+	}
 }
