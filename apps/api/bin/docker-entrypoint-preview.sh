@@ -23,4 +23,13 @@ python manage.py migrate
 
 celery -A plane worker -l info &
 
+# An instance starts life NOT set up, and every email/password and magic-link
+# auth view refuses to serve while `is_setup_done` is false. The only thing that
+# flips it is a human completing first-run setup in the god-mode admin app,
+# which a preview does not deploy — so register the instance here and mark it
+# set up, or nothing can sign in. docker-entrypoint-api.sh registers again below;
+# that path only updates version fields and leaves this flag alone.
+python manage.py register_instance "autonoma-preview"
+python manage.py shell -c 'from plane.license.models import Instance; Instance.objects.update(is_setup_done=True)'
+
 exec ./bin/docker-entrypoint-api.sh
