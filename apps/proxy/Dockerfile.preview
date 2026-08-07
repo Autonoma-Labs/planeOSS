@@ -1,0 +1,16 @@
+# Proxy image for Autonoma preview environments.
+#
+# Unlike Dockerfile.ce this does not xcaddy-build the ACME DNS plugins: the
+# preview ingress terminates TLS, so stock Caddy is enough and the build stays
+# fast enough to run on every push.
+
+FROM caddy:2.11.3-alpine
+
+RUN apk update && apk upgrade --no-cache && apk add --no-cache curl
+
+COPY Caddyfile.preview /etc/caddy/Caddyfile
+
+EXPOSE 80
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+  CMD curl -fsS http://127.0.0.1:80/_preview_health >/dev/null || exit 1

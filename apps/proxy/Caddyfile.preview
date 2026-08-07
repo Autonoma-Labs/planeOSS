@@ -1,0 +1,67 @@
+# Caddyfile for Autonoma preview environments.
+#
+# Differs from Caddyfile.ce in three ways:
+#   1. Upstreams are read from the environment instead of being hardcoded to
+#      docker-compose service names. Each is the app's own preview URL, injected
+#      as a connection at deploy time — a preview exposes its apps through the
+#      shared ingress, which routes on the Host header and listens on 443 only,
+#      so every upstream is https and every request must carry the upstream's
+#      own host. Forwarding the client's Host instead would route the request
+#      straight back to this proxy.
+#   2. TLS is terminated by the preview ingress, so Caddy listens on plain :80
+#      and auto_https is off.
+#   3. It answers its own readiness probe on /_preview_health, and routes with
+#      `handle` blocks so that path is matched before the catch-all.
+
+{
+	auto_https off
+	servers {
+		max_header_size 25MB
+		client_ip_headers X-Forwarded-For X-Real-IP
+		trusted_proxies static {$TRUSTED_PROXIES:0.0.0.0/0}
+	}
+}
+
+:80 {
+	request_body {
+		max_size {$FILE_SIZE_LIMIT:5242880}
+	}
+
+	# Answered by Caddy itself, never proxied. A probe that went upstream would
+	# fail for as long as web is still booting, and the platform restarts the
+	# container each time it does — so the proxy never converges even though it
+	# is up. Its readiness means "the ingress is routable", not "the apps are".
+	handle /_preview_health {
+		respond "ok" 200
+	}
+
+	handle /live/* {
+		reverse_proxy {$LIVE_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle /api/* {
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle /auth/* {
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle /static/* {
+		reverse_proxy {$API_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
+	}
+
+	handle {
+		reverse_proxy {$WEB_UPSTREAM} {
+			header_up Host {upstream_hostport}
+		}
+	}
+}
